@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   CharacterMetadata,
   HEAD_FRAGMENT_SHADER,
@@ -11,89 +10,14 @@ import {
   TORSO_VERTEX_SHADER,
   configureCrispTexture,
 } from '../shaders/characterShaders';
-
-gsap.registerPlugin(ScrollTrigger);
-
-export interface SceneKeyframe {
-  id: string;
-  // Character placement & 3D turn in world units
-  charX: number;
-  charY: number;
-  charRotY: number;
-  charRotX: number;
-  // Camera framing
-  camX: number;
-  camY: number;
-  camZ: number;
-  lookX: number;
-  lookY: number;
-  // Subtle eye gaze orientation bias toward active content
-  gazeBiasX: number;
-  gazeBiasY: number;
-}
-
-export const SCENE_KEYFRAMES: SceneKeyframe[] = [
-  // Scene 1: Complete character & hair crown visible, centered, generous headroom above hair
-  {
-    id: 'intro',
-    charX: 0.0,
-    charY: 0.06,
-    charRotY: 0.0,
-    charRotX: 0.0,
-    camX: 0.0,
-    camY: 0.14,
-    camZ: 6.55,
-    lookX: 0.0,
-    lookY: 0.12,
-    gazeBiasX: 0.0,
-    gazeBiasY: 0.04,
-  },
-  // Scene 2: Character smoothly docks left, angled slightly right toward right-hand content
-  {
-    id: 'left-stage',
-    charX: -1.12,
-    charY: 0.04,
-    charRotY: 0.17,
-    charRotX: 0.015,
-    camX: 0.04,
-    camY: 0.24,
-    camZ: 5.15,
-    lookX: 0.0,
-    lookY: 0.22,
-    gazeBiasX: 0.34,
-    gazeBiasY: 0.02,
-  },
-  // Scene 3: Character smoothly glides right, angled slightly left toward left-hand content
-  {
-    id: 'right-stage',
-    charX: 1.12,
-    charY: 0.04,
-    charRotY: -0.17,
-    charRotX: 0.02,
-    camX: -0.04,
-    camY: 0.24,
-    camZ: 5.05,
-    lookX: 0.0,
-    lookY: 0.22,
-    gazeBiasX: -0.34,
-    gazeBiasY: 0.04,
-  },
-  // Scene 4: Camera pulls back cleanly to a balanced, centered portrait with full headroom
-  {
-    id: 'centered-outro',
-    charX: 0.0,
-    charY: 0.08,
-    charRotY: 0.0,
-    charRotX: 0.0,
-    camX: 0.0,
-    camY: 0.10,
-    camZ: 6.75,
-    lookX: 0.0,
-    lookY: 0.08,
-    gazeBiasX: 0.0,
-    gazeBiasY: 0.02,
-  },
-];
+import {
+  AvatarFocusPose,
+  FOCUS_POINTS,
+  FOCUS_POSES,
+  HERO_POSE,
+  WORKS_POSE,
+} from '../data/focusPoints';
+import { useStore } from '../store';
 
 interface LoadedAssets {
   meta: CharacterMetadata;
@@ -108,23 +32,39 @@ interface LoadedAssets {
   eyelidRight: THREE.Texture;
 }
 
-interface CharacterRigProps {
-  paused: boolean;
-  blinkSignal: number;
-  onReady: () => void;
-  onSceneChange: (index: number) => void;
+const PLANE_HEIGHT = 4.0;
+const NODE_LINE = 0.3;
+const DWELL = 0.32;
+
+function dwellSmooth(t: number): number {
+  if (t < DWELL) return 0;
+  if (t > 1 - DWELL) return 1;
+  return THREE.MathUtils.smoothstep((t - DWELL) / (1 - 2 * DWELL), 0, 1);
 }
 
-const PLANE_HEIGHT = 4.0;
+function lerpPose(out: AvatarFocusPose, a: AvatarFocusPose, b: AvatarFocusPose, alpha: number) {
+  out.charX = THREE.MathUtils.lerp(a.charX, b.charX, alpha);
+  out.charY = THREE.MathUtils.lerp(a.charY, b.charY, alpha);
+  out.charRotY = THREE.MathUtils.lerp(a.charRotY, b.charRotY, alpha);
+  out.charRotX = THREE.MathUtils.lerp(a.charRotX, b.charRotX, alpha);
+  out.camX = THREE.MathUtils.lerp(a.camX, b.camX, alpha);
+  out.camY = THREE.MathUtils.lerp(a.camY, b.camY, alpha);
+  out.camZ = THREE.MathUtils.lerp(a.camZ, b.camZ, alpha);
+  out.lookX = THREE.MathUtils.lerp(a.lookX, b.lookX, alpha);
+  out.lookY = THREE.MathUtils.lerp(a.lookY, b.lookY, alpha);
+  out.gazeBiasX = THREE.MathUtils.lerp(a.gazeBiasX, b.gazeBiasX, alpha);
+  out.gazeBiasY = THREE.MathUtils.lerp(a.gazeBiasY, b.gazeBiasY, alpha);
+}
 
-export function CharacterRig({
-  paused,
-  blinkSignal,
-  onReady,
-  onSceneChange,
-}: CharacterRigProps) {
+export function CharacterRig() {
   const { camera, size } = useThree();
   const [assets, setAssets] = useState<LoadedAssets | null>(null);
+
+  const paused = useStore((s) => s.paused);
+  const blinkNonce = useStore((s) => s.blinkNonce);
+  const setLoadProgress = useStore((s) => s.setLoadProgress);
+  const setAssetsReady = useStore((s) => s.setAssetsReady);
+  const setActiveFocusIndex = useStore((s) => s.setActiveFocusIndex);
 
   const rootGroupRef = useRef<THREE.Group>(null);
   const headGroupRef = useRef<THREE.Group>(null);
@@ -138,36 +78,58 @@ export function CharacterRig({
   const blinkState = useRef({ left: 0, right: 0 });
   const blinkTimeline = useRef<gsap.core.Timeline | null>(null);
 
-  const stageTarget = useRef({ ...SCENE_KEYFRAMES[0] });
-  const stageCurrent = useRef({ ...SCENE_KEYFRAMES[0] });
+  const anchorEls = useRef<(HTMLElement | null)[] | null>(null);
+  const galleryEl = useRef<HTMLElement | null>(null);
+  const lastReportedFocus = useRef(-99);
+
+  const stageTarget = useRef<AvatarFocusPose>({ ...HERO_POSE });
+  const stageCurrent = useRef<AvatarFocusPose>({ ...HERO_POSE });
   const lookAtVec = useMemo(() => new THREE.Vector3(), []);
 
-  // Load 1792x2400 derived assets
+  // Load 1792x2400 derived assets via relative BASE_URL with real progress tracking
   useEffect(() => {
     let cancelled = false;
     const loader = new THREE.TextureLoader();
+    const base = `${import.meta.env.BASE_URL}assets/character/`;
+    const total = 10;
+    let done = 0;
 
-    const loadTex = (url: string, srgb: boolean) =>
+    const tick = () => {
+      done += 1;
+      if (!cancelled) {
+        setLoadProgress(Math.round((done / total) * 100));
+      }
+    };
+
+    const loadTex = (file: string, srgb: boolean) =>
       new Promise<THREE.Texture>((resolve, reject) => {
         loader.load(
-          url,
-          (tex) => resolve(configureCrispTexture(tex, srgb)),
+          `${base}${file}`,
+          (tex) => {
+            tick();
+            resolve(configureCrispTexture(tex, srgb));
+          },
           undefined,
           reject
         );
       });
 
     Promise.all([
-      fetch('/assets/character/metadata.json').then((r) => r.json() as Promise<CharacterMetadata>),
-      loadTex('/assets/character/head_albedo.png', true),
-      loadTex('/assets/character/head_depth.png', false),
-      loadTex('/assets/character/torso_albedo.png', true),
-      loadTex('/assets/character/torso_depth.png', false),
-      loadTex('/assets/character/eye_masks.png', false),
-      loadTex('/assets/character/iris_left.png', true),
-      loadTex('/assets/character/iris_right.png', true),
-      loadTex('/assets/character/eyelid_left.png', true),
-      loadTex('/assets/character/eyelid_right.png', true),
+      fetch(`${base}metadata.json`)
+        .then((r) => r.json() as Promise<CharacterMetadata>)
+        .then((m) => {
+          tick();
+          return m;
+        }),
+      loadTex('head_albedo.png', true),
+      loadTex('head_depth.png', false),
+      loadTex('torso_albedo.png', true),
+      loadTex('torso_depth.png', false),
+      loadTex('eye_masks.png', false),
+      loadTex('iris_left.png', true),
+      loadTex('iris_right.png', true),
+      loadTex('eyelid_left.png', true),
+      loadTex('eyelid_right.png', true),
     ])
       .then(
         ([
@@ -195,7 +157,7 @@ export function CharacterRig({
             eyelidLeft,
             eyelidRight,
           });
-          onReady();
+          setAssetsReady(true);
         }
       )
       .catch((err) => {
@@ -205,13 +167,13 @@ export function CharacterRig({
     return () => {
       cancelled = true;
     };
-  }, [onReady]);
+  }, [setAssetsReady, setLoadProgress]);
 
-  // Global pointer & touch tracking
+  // Global pointer tracking + non-interactive canvas click-to-blink
   useEffect(() => {
-    const updateFromClient = (clientX: number, clientY: number) => {
-      const nx = (clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      const ny = -((clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+    const onPointerMove = (e: PointerEvent) => {
+      const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+      const ny = -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
       pointerTarget.current.set(
         THREE.MathUtils.clamp(nx, -1, 1),
         THREE.MathUtils.clamp(ny, -1, 1)
@@ -219,20 +181,29 @@ export function CharacterRig({
       lastPointerMove.current = performance.now();
     };
 
-    const onPointerMove = (e: PointerEvent) => updateFromClient(e.clientX, e.clientY);
-    const onPointerLeave = () => pointerTarget.current.set(0.04, 0.06);
+    const onPointerLeave = () => {
+      pointerTarget.current.set(0.04, 0.06);
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('a, button, .wk-card, .wk-detail, .tl-body')) return;
+      playBlink(true);
+    };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
     document.addEventListener('mouseleave', onPointerLeave);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('mouseleave', onPointerLeave);
     };
-  }, []);
+  });
 
   // Natural asymmetric blinking using real extracted avatar-blink.png eyelids
   const playBlink = (allowDouble = false) => {
-    if (paused) return;
+    if (useStore.getState().paused) return;
     blinkTimeline.current?.kill();
     const state = blinkState.current;
     const tl = gsap.timeline();
@@ -253,10 +224,10 @@ export function CharacterRig({
   };
 
   useEffect(() => {
-    if (blinkSignal > 0) {
+    if (blinkNonce > 0) {
       playBlink(false);
     }
-  }, [blinkSignal]);
+  }, [blinkNonce]);
 
   useEffect(() => {
     if (paused) {
@@ -284,90 +255,6 @@ export function CharacterRig({
       blinkTimeline.current?.kill();
     };
   }, [paused]);
-
-  // Coordinated 4-Scene GSAP ScrollTrigger timeline + synchronized content cards
-  useEffect(() => {
-    const sections = document.querySelectorAll<HTMLElement>('.scene-section');
-    if (sections.length < SCENE_KEYFRAMES.length) return;
-
-    const ctx = gsap.context(() => {
-      const masterTl = gsap.timeline({
-        scrollTrigger: {
-          trigger: '.scroll-track',
-          start: 'top top',
-          end: 'bottom bottom',
-          scrub: 0.9,
-          onUpdate: (self) => {
-            const idx = Math.min(
-              SCENE_KEYFRAMES.length - 1,
-              Math.round(self.progress * (SCENE_KEYFRAMES.length - 1))
-            );
-            onSceneChange(idx);
-          },
-        },
-      });
-
-      for (let i = 1; i < SCENE_KEYFRAMES.length; i++) {
-        const kf = SCENE_KEYFRAMES[i];
-        masterTl.to(stageTarget.current, {
-          charX: kf.charX,
-          charY: kf.charY,
-          charRotY: kf.charRotY,
-          charRotX: kf.charRotX,
-          camX: kf.camX,
-          camY: kf.camY,
-          camZ: kf.camZ,
-          lookX: kf.lookX,
-          lookY: kf.lookY,
-          gazeBiasX: kf.gazeBiasX,
-          gazeBiasY: kf.gazeBiasY,
-          duration: 1,
-          ease: 'power1.inOut',
-        });
-      }
-
-      // Synchronized content card reveal/exit transitions for Scenes 2 and 3 (and intro/outro)
-      sections.forEach((sec, idx) => {
-        const card = sec.querySelector<HTMLElement>('.scene-card');
-        if (!card) return;
-        if (idx === 0) {
-          gsap.fromTo(
-            card,
-            { opacity: 1, y: 0 },
-            {
-              opacity: 0,
-              y: -24,
-              ease: 'power1.in',
-              scrollTrigger: {
-                trigger: sec,
-                start: 'top top',
-                end: 'bottom 45%',
-                scrub: true,
-              },
-            }
-          );
-        } else {
-          gsap.fromTo(
-            card,
-            { opacity: 0, y: 32 },
-            {
-              opacity: 1,
-              y: 0,
-              ease: 'power2.out',
-              scrollTrigger: {
-                trigger: sec,
-                start: 'top 72%',
-                end: 'center center',
-                scrub: true,
-              },
-            }
-          );
-        }
-      });
-    });
-
-    return () => ctx.revert();
-  }, [onSceneChange]);
 
   const { planeW, planeH, pivotX, pivotY, headUniforms, torsoUniforms } = useMemo(() => {
     if (!assets) {
@@ -448,34 +335,93 @@ export function CharacterRig({
     };
   }, [assets]);
 
+  // Single unified render loop: scroll-linked focus-point tracking + eye/head kinematics + breathing
   useFrame((state, rawDelta) => {
     if (!assets || !headMatRef.current || !torsoMatRef.current) return;
     const delta = Math.min(rawDelta, 0.05);
     const t = state.clock.elapsedTime;
 
+    // 1. Compute continuous focus index `s` from [data-point="focus-*"] DOM anchors (adapted from sen-3d-resume)
+    const M = FOCUS_POINTS.length;
+    if (!anchorEls.current || anchorEls.current.some((el) => !el || !el.isConnected)) {
+      anchorEls.current = FOCUS_POINTS.map((n) =>
+        document.querySelector<HTMLElement>(`[data-point="${n}"]`)
+      );
+    }
+    if (!galleryEl.current || !galleryEl.current.isConnected) {
+      galleryEl.current = document.querySelector<HTMLElement>('.wk-gallery');
+    }
+
+    let s = -1;
+    const els = anchorEls.current;
+    if (els && els.length === M && els.every(Boolean)) {
+      const ih = window.innerHeight || 800;
+      const refLine = window.scrollY + ih * NODE_LINE;
+      const tops = els.map((el) => el!.getBoundingClientRect().top + window.scrollY);
+      if (refLine <= tops[0]) {
+        const heroScroll = Math.max(1, tops[0] - ih * NODE_LINE);
+        s = -1 + dwellSmooth(THREE.MathUtils.clamp(window.scrollY / heroScroll, 0, 1));
+      } else if (refLine >= tops[M - 1]) {
+        s = M - 1;
+      } else {
+        for (let i = 0; i < M - 1; i++) {
+          if (refLine <= tops[i + 1]) {
+            const p = (refLine - tops[i]) / Math.max(1, tops[i + 1] - tops[i]);
+            s = i + dwellSmooth(p);
+            break;
+          }
+        }
+      }
+    }
+
+    // Check Works entrance progress (`0` before .wk-gallery enters viewport -> `1` when sticky gallery reaches top)
+    let worksBlend = 0;
+    if (galleryEl.current) {
+      const ih = window.innerHeight || 800;
+      const rectTop = galleryEl.current.getBoundingClientRect().top;
+      if (rectTop < ih) {
+        worksBlend = THREE.MathUtils.clamp(1 - rectTop / ih, 0, 1);
+      }
+    }
+
+    // Report active discrete focus index for subtle UI highlight
+    const discreteIdx = worksBlend > 0.35 ? M : s < -0.5 ? -1 : Math.round(THREE.MathUtils.clamp(s, 0, M - 1));
+    if (discreteIdx !== lastReportedFocus.current) {
+      lastReportedFocus.current = discreteIdx;
+      setActiveFocusIndex(discreteIdx);
+    }
+
+    // Interpolate 2.5D avatar pose cleanly across Hero -> Resume Focus Points -> Works Entrance
+    if (worksBlend > 0.001) {
+      const lastPose = FOCUS_POSES[FOCUS_POINTS[M - 1]];
+      lerpPose(stageTarget.current, lastPose, WORKS_POSE, THREE.MathUtils.smoothstep(worksBlend, 0, 0.85));
+    } else if (s < 0) {
+      const firstPose = FOCUS_POSES[FOCUS_POINTS[0]];
+      lerpPose(stageTarget.current, HERO_POSE, firstPose, THREE.MathUtils.clamp(s + 1, 0, 1));
+    } else {
+      const scIdx = THREE.MathUtils.clamp(s, 0, M - 1);
+      const iA = Math.floor(scIdx);
+      const iB = Math.min(iA + 1, M - 1);
+      const frac = scIdx - iA;
+      lerpPose(
+        stageTarget.current,
+        FOCUS_POSES[FOCUS_POINTS[iA]],
+        FOCUS_POSES[FOCUS_POINTS[iB]],
+        frac
+      );
+    }
+
     const eyeLerp = 1 - Math.exp(-13.5 * delta);
     const headLerp = 1 - Math.exp(-5.0 * delta);
     const stageLerp = 1 - Math.exp(-7.5 * delta);
 
-    // 1. Smoothly damp scroll choreography targets
+    lerpPose(stageCurrent.current, stageCurrent.current, stageTarget.current, stageLerp);
     const sc = stageCurrent.current;
-    const st = stageTarget.current;
-    sc.charX = THREE.MathUtils.lerp(sc.charX, st.charX, stageLerp);
-    sc.charY = THREE.MathUtils.lerp(sc.charY, st.charY, stageLerp);
-    sc.charRotY = THREE.MathUtils.lerp(sc.charRotY, st.charRotY, stageLerp);
-    sc.charRotX = THREE.MathUtils.lerp(sc.charRotX, st.charRotX, stageLerp);
-    sc.camX = THREE.MathUtils.lerp(sc.camX, st.camX, stageLerp);
-    sc.camY = THREE.MathUtils.lerp(sc.camY, st.camY, stageLerp);
-    sc.camZ = THREE.MathUtils.lerp(sc.camZ, st.camZ, stageLerp);
-    sc.lookX = THREE.MathUtils.lerp(sc.lookX, st.lookX, stageLerp);
-    sc.lookY = THREE.MathUtils.lerp(sc.lookY, st.lookY, stageLerp);
-    sc.gazeBiasX = THREE.MathUtils.lerp(sc.gazeBiasX, st.gazeBiasX, stageLerp);
-    sc.gazeBiasY = THREE.MathUtils.lerp(sc.gazeBiasY, st.gazeBiasY, stageLerp);
 
-    // Responsive mobile framing: scale side-docking down & step camera back cleanly so full head stays in frame
+    // 2. Responsive framing (desktop left/right docking vs mobile centered pullback)
     const aspect = size.width / Math.max(1, size.height);
     const isNarrow = aspect < 0.88;
-    const horizScale = isNarrow ? 0.16 : aspect < 1.15 ? 0.58 : 1.0;
+    const horizScale = isNarrow ? 0.14 : aspect < 1.15 ? 0.56 : 1.0;
     const mobileZoomBoost = aspect < 0.85 ? (0.85 - aspect) * 2.15 : 0;
     const mobileYShift = isNarrow ? -0.06 : 0;
 
@@ -493,8 +439,8 @@ export function CharacterRig({
     lookAtVec.set(sc.lookX * horizScale, sc.lookY + (isNarrow ? -0.08 : 0), 0.18);
     camera.lookAt(lookAtVec);
 
-    // 2. Cursor-following gaze (relative to character's current horizontal position!) + idle micro-saccades
-    const charScreenBias = (sc.charX * horizScale) * 0.25;
+    // 3. Cursor-following pupils behind glasses + idle micro-saccades
+    const charScreenBias = sc.charX * horizScale * 0.25;
     let targetGazeX = THREE.MathUtils.clamp(pointerTarget.current.x - charScreenBias, -1, 1);
     let targetGazeY = pointerTarget.current.y;
 
@@ -506,8 +452,8 @@ export function CharacterRig({
       targetGazeX = THREE.MathUtils.lerp(targetGazeX, wanderX, idleMix);
       targetGazeY = THREE.MathUtils.lerp(targetGazeY, wanderY, idleMix);
     } else if (!paused) {
-      targetGazeX = THREE.MathUtils.clamp(targetGazeX + sc.gazeBiasX * 0.25, -1, 1);
-      targetGazeY = THREE.MathUtils.clamp(targetGazeY + sc.gazeBiasY * 0.25, -1, 1);
+      targetGazeX = THREE.MathUtils.clamp(targetGazeX + sc.gazeBiasX * 0.22, -1, 1);
+      targetGazeY = THREE.MathUtils.clamp(targetGazeY + sc.gazeBiasY * 0.22, -1, 1);
     }
 
     if (paused) {
@@ -522,7 +468,7 @@ export function CharacterRig({
     const clampedGazeX = gLen > 1 ? gazeCurrent.current.x / gLen : gazeCurrent.current.x;
     const clampedGazeY = gLen > 1 ? gazeCurrent.current.y / gLen : gazeCurrent.current.y;
 
-    // 3. Subtle head follow + natural breathing & idle motion
+    // 4. Subtle head follow + respiratory breathing & idle motion
     const breathPhase = paused ? 0 : 0.5 - 0.5 * Math.cos(t * 1.42) + 0.1 * Math.sin(t * 2.84);
     const idleYaw = paused ? 0 : Math.sin(t * 0.48) * 0.015;
     const idlePitch = paused ? 0 : Math.cos(t * 0.71) * 0.012 + breathPhase * 0.013;
@@ -541,7 +487,6 @@ export function CharacterRig({
       headGroupRef.current.position.y = pivotY + breathPhase * 0.016;
     }
 
-    // 4. Shader uniform updates
     const hu = headMatRef.current.uniforms;
     hu.uGaze.value.set(clampedGazeX, clampedGazeY);
     hu.uBlinkLeft.value = blinkState.current.left;
@@ -580,14 +525,7 @@ export function CharacterRig({
       </mesh>
 
       <group ref={headGroupRef} position={[pivotX, pivotY, 0.04]}>
-        <mesh
-          position={[-pivotX, -pivotY, -0.04]}
-          renderOrder={2}
-          onClick={(e) => {
-            e.stopPropagation();
-            playBlink(true);
-          }}
-        >
+        <mesh position={[-pivotX, -pivotY, -0.04]} renderOrder={2}>
           <planeGeometry args={[planeW, planeH, 128, 160]} />
           <shaderMaterial
             ref={headMatRef}

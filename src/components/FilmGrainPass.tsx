@@ -5,6 +5,7 @@ import {
   FILM_GRAIN_FRAGMENT_SHADER,
   FILM_GRAIN_VERTEX_SHADER,
 } from '../shaders/characterShaders';
+import { useStore } from '../store';
 
 export function StudioBackdrop() {
   const mat = useMemo(
@@ -21,11 +22,9 @@ export function StudioBackdrop() {
           varying vec2 vUv;
           void main() {
             vec2 p = vUv - 0.5;
-            // Dark neutral studio cyclorama (linear space -> rich #090a0e to #14161d sRGB)
             float centerGlow = exp(-dot(p * vec2(1.1, 0.9), p * vec2(1.1, 0.9)) * 3.6);
             vec3 base = mix(vec3(0.0022, 0.0025, 0.0034), vec3(0.0072, 0.0080, 0.0108), centerGlow);
 
-            // Whisper-subtle studio rim ambience behind character silhouette (left purple, right cyan)
             float leftAura = exp(-dot((vUv - vec2(0.34, 0.48)) * vec2(2.6, 1.8), (vUv - vec2(0.34, 0.48)) * vec2(2.6, 1.8)));
             float rightAura = exp(-dot((vUv - vec2(0.66, 0.46)) * vec2(2.6, 1.8), (vUv - vec2(0.66, 0.46)) * vec2(2.6, 1.8)));
             base += vec3(0.0085, 0.0018, 0.0165) * leftAura;
@@ -42,24 +41,21 @@ export function StudioBackdrop() {
 
   return (
     <mesh position={[0, 0.1, -1.35]} renderOrder={0} material={mat}>
-      <planeGeometry args={[14, 14]} />
+      <planeGeometry args={[16, 16]} />
     </mesh>
   );
 }
 
-interface FilmGrainPassProps {
-  paused: boolean;
-}
-
-export function FilmGrainPass({ paused }: FilmGrainPassProps) {
+export function FilmGrainPass() {
   const { size } = useThree();
+  const paused = useStore((s) => s.paused);
   const matRef = useRef<THREE.ShaderMaterial>(null);
 
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
       uResolution: { value: new THREE.Vector2(size.width, size.height) },
-      uGrainIntensity: { value: 0.038 },
+      uGrainIntensity: { value: 0.036 },
     }),
     []
   );
@@ -88,18 +84,14 @@ export function FilmGrainPass({ paused }: FilmGrainPassProps) {
   );
 }
 
-interface StudioDustProps {
-  paused: boolean;
-}
-
-export function StudioDust({ paused }: StudioDustProps) {
+export function StudioDust() {
+  const paused = useStore((s) => s.paused);
   const pointsRef = useRef<THREE.Points>(null);
 
   const { positions, sizes } = useMemo(() => {
     const count = 42;
     const pos = new Float32Array(count * 3);
     const sz = new Float32Array(count);
-    // Deterministic seeded PRNG for consistent studio dust layout
     let seed = 1337;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;

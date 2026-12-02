@@ -1,87 +1,107 @@
-import { Suspense, useCallback, useEffect, useState } from 'react';
+/**
+ * Page composition & scroll overlay architecture adapted from sen-3d-resume
+ * (https://github.com/dayinji/sen-3d-resume)
+ * Copyright (c) 2026 Sen Zheng (SEN) — MIT License.
+ *
+ * Integrated with our custom 2.5D avatar rig, single-canvas GLSL film grain,
+ * and temporary placeholder hero copy.
+ */
+import { Suspense, useEffect, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import * as THREE from 'three';
-import { CharacterRig, SCENE_KEYFRAMES } from './components/CharacterRig';
+import { CharacterRig } from './components/CharacterRig';
 import { FilmGrainPass, StudioBackdrop, StudioDust } from './components/FilmGrainPass';
+import LoadingScreen from './ui/LoadingScreen';
+import Resume from './ui/Resume';
+import Works from './ui/Works';
+import { useStore } from './store';
 
-interface SceneSpec {
-  id: string;
-  align: 'bottom-center' | 'right' | 'left' | 'bottom-center-outro';
-  tag: string;
-  title: string;
-  desc: string;
-  specs: string[];
+const TEMP_HERO_COPY = {
+  title: '2.5D Avatar Architecture',
+  body: 'Temporary hero placeholder — integrating the fixed-canvas scroll narrative, focus-linked timeline, and markdown gallery with our custom 2.5D character rig.',
+};
+
+function Hero({ cueOpacity }: { cueOpacity: MotionValue<number> }) {
+  const paused = useStore((s) => s.paused);
+  const aboutRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: aboutRef,
+    offset: ['start 0.6', 'start start'],
+  });
+
+  const blur = useTransform(scrollYProgress, [0, 0.5], ['blur(0px)', 'blur(16px)']);
+  const opacity = useTransform(scrollYProgress, [0, 0.5], [1, 0]);
+  const titleY = useTransform(scrollYProgress, [0, 1], [0, -96]);
+  const bodyY = useTransform(scrollYProgress, [0, 1], [0, -52]);
+  const titleSpacing = useTransform(scrollYProgress, [0, 1], ['0.01em', '0.32em']);
+
+  return (
+    <section className="hero" id="hero">
+      <motion.div
+        className="about"
+        ref={aboutRef}
+        style={paused ? undefined : { filter: blur, opacity }}
+      >
+        <div className="about-intro">
+          <motion.h1
+            className="about-title"
+            style={paused ? undefined : { y: titleY, letterSpacing: titleSpacing }}
+          >
+            {TEMP_HERO_COPY.title}
+          </motion.h1>
+          <motion.p className="about-body" style={paused ? undefined : { y: bodyY }}>
+            {TEMP_HERO_COPY.body}
+          </motion.p>
+        </div>
+      </motion.div>
+
+      <motion.div className="scroll-cue" style={{ opacity: cueOpacity }} aria-hidden="true">
+        <span className="scroll-cue-label">SCROLL</span>
+        <span className="scroll-cue-track">
+          <span className="scroll-cue-dot" />
+        </span>
+      </motion.div>
+    </section>
+  );
 }
 
-const SCENES: SceneSpec[] = [
-  {
-    id: 'intro',
-    align: 'bottom-center',
-    tag: '01 / Centered Intro',
-    title: 'Living 2.5D Character Study',
-    desc: 'Move your cursor or touch anywhere to guide his gaze. Click his face to trigger an organic blink.',
-    specs: ['1792×2400 Native Artwork', 'Cursor-Tracked Gaze'],
-  },
-  {
-    id: 'left-stage',
-    align: 'right',
-    tag: '02 / Ocular & Lid Rig',
-    title: 'Real Eyelids & Constrained Pupils',
-    desc: 'Original irises track smoothly behind the clear lenses with recessed parallax, dynamic catchlights, and curved eyelids extracted directly from the closed-eye pose.',
-    specs: ['Aligned Eyelid Sweep', 'Zero Double-Face Ghosting', 'Glasses Rim Preserved'],
-  },
-  {
-    id: 'right-stage',
-    align: 'left',
-    tag: '03 / 2.5D Relief & Breath',
-    title: 'Sculpted Depth & Neck Separation',
-    desc: 'Continuous C1-smooth depth maps separate the nose, glasses, hair, and hoodie while an extended neck layer behind the jawline prevents gaps during subtle head turns.',
-    specs: ['Head-Follow Kinematics', 'Respiratory Chest Motion', 'Extended Neck Layer'],
-  },
-  {
-    id: 'centered-outro',
-    align: 'bottom-center-outro',
-    tag: '04 / Balanced Frame',
-    title: 'Composed Studio Presence',
-    desc: 'Camera pulls back to a balanced centered portrait with subtle 24fps 35mm film grain, ambient studio rim lighting, and full reversible scroll control.',
-    specs: ['Reversible ScrollTrigger', '24fps GLSL Film Grain', '60 FPS Target'],
-  },
-];
-
 export function App() {
-  const [ready, setReady] = useState(false);
-  const [activeScene, setActiveScene] = useState(0);
-  const [blinkSignal, setBlinkSignal] = useState(0);
-
-  const [paused, setPaused] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false
-  );
+  const paused = useStore((s) => s.paused);
+  const setPaused = useStore((s) => s.setPaused);
+  const togglePaused = useStore((s) => s.togglePaused);
+  const triggerBlink = useStore((s) => s.triggerBlink);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onChange = (e: MediaQueryListEvent) => setPaused(e.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
-  }, []);
+  }, [setPaused]);
 
-  const handleReady = useCallback(() => {
-    setReady(true);
-  }, []);
+  const { scrollY } = useScroll();
+  const worksRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: worksProgress } = useScroll({
+    target: worksRef,
+    offset: ['start end', 'start center'],
+  });
 
-  const scrollToScene = (index: number) => {
-    const el = document.querySelectorAll('.scene-section')[index];
-    if (el) {
-      el.scrollIntoView({ behavior: paused ? 'auto' : 'smooth' });
-    }
-  };
+  const fogBg = useTransform(
+    worksProgress,
+    [0, 1],
+    ['rgba(9, 10, 14, 0)', 'rgba(9, 10, 14, 0.45)']
+  );
+  const scrimOpacity = useTransform(scrollY, [0, 520], [0, 0.48]);
+  const cueOpacity = useTransform(scrollY, [0, 160], [1, 0]);
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const railOpacity = useTransform(scrollY, [vh * 0.5, vh * 1.1], [0, 1]);
+  const heroChromeOpacity = useTransform(scrollY, [0, 280], [1, 0]);
 
   return (
     <>
-      {!ready && <div className="loading-screen">Preparing 2.5D character rig…</div>}
+      <LoadingScreen />
 
-      <div className="stage-viewport" aria-hidden="true">
+      <div className="scene-bg" aria-hidden="true">
         <Canvas
           flat
           dpr={[1, 2]}
@@ -96,98 +116,54 @@ export function App() {
           <color attach="background" args={['#090a0e']} />
           <Suspense fallback={null}>
             <StudioBackdrop />
-            <StudioDust paused={paused} />
-            <CharacterRig
-              paused={paused}
-              blinkSignal={blinkSignal}
-              onReady={handleReady}
-              onSceneChange={setActiveScene}
-            />
-            <FilmGrainPass paused={paused} />
+            <StudioDust />
+            <CharacterRig />
+            <FilmGrainPass />
           </Suspense>
         </Canvas>
       </div>
 
-      <header className="hud-top">
-        <div className="hud-badge">
-          <span className={`status-dot ${paused ? 'paused' : ''}`} aria-hidden="true" />
-          <span>2.5D Character Prototype</span>
+      <motion.div className="scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
+      <motion.div className="stage-fog" style={{ background: fogBg }} aria-hidden="true" />
+      <motion.div className="glass-rail" style={{ opacity: railOpacity }} aria-hidden="true" />
+
+      <motion.div className="hero-chrome" style={{ opacity: heroChromeOpacity }} aria-hidden="true">
+        <div className="hero-frame" />
+        <span className="hero-mark tl">+</span>
+        <span className="hero-mark tr">+</span>
+        <span className="hero-mark bl">+</span>
+        <span className="hero-mark br">+</span>
+        <div className="hero-meta hm-tl">
+          <span className="hm-name">Prototype · 2.5D Rig</span>
+          <span>Placeholder Shell</span>
         </div>
+        <div className="hero-meta hm-bl">Scroll · Gaze · Blink</div>
+        <div className="hero-meta hm-right">Interactive Architecture</div>
+      </motion.div>
 
-        <div className="hud-controls">
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={() => setBlinkSignal((n) => n + 1)}
-            disabled={paused}
-          >
-            Blink
-          </button>
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? 'Resume character animation' : 'Pause character animation'}
-          >
-            {paused ? 'Resume Motion' : 'Pause Motion'}
-          </button>
-        </div>
-      </header>
-
-      <nav className="beat-rail" aria-label="Scene navigation">
-        {SCENE_KEYFRAMES.map((kf, idx) => (
-          <button
-            key={kf.id}
-            type="button"
-            className="rail-dot"
-            data-active={activeScene === idx}
-            onClick={() => scrollToScene(idx)}
-            aria-label={`Jump to ${SCENES[idx].title}`}
-            aria-current={activeScene === idx ? 'step' : undefined}
-          >
-            <span className="rail-label">{SCENES[idx].tag}</span>
-            <span className="rail-pip" />
-          </button>
-        ))}
-      </nav>
-
-      <div
-        className="scroll-hint"
-        style={{ opacity: activeScene === 0 ? 1 : 0 }}
-        aria-hidden="true"
-      >
-        <span>Scroll to explore</span>
-        <span className="scroll-hint-line" />
+      <div className="hud-controls" role="region" aria-label="Avatar controls">
+        <button
+          type="button"
+          className="hud-btn"
+          onClick={triggerBlink}
+          disabled={paused}
+        >
+          Blink
+        </button>
+        <button
+          type="button"
+          className="hud-btn"
+          onClick={togglePaused}
+          aria-label={paused ? 'Resume character animation' : 'Pause character animation'}
+        >
+          {paused ? 'Resume Motion' : 'Pause Motion'}
+        </button>
       </div>
 
-      <main className="scroll-track">
-        {SCENES.map((scene, idx) => (
-          <section
-            key={scene.id}
-            id={scene.id}
-            className={`scene-section align-${scene.align}`}
-          >
-            <article
-              className="scene-card"
-              data-active={activeScene === idx}
-            >
-              <div className="beat-tag">{scene.tag}</div>
-              {idx === 0 ? (
-                <h1 className="beat-title">{scene.title}</h1>
-              ) : (
-                <h2 className="beat-title">{scene.title}</h2>
-              )}
-              <p className="beat-desc">{scene.desc}</p>
-              <ul className="spec-pills" aria-label="Technical highlights">
-                {scene.specs.map((spec) => (
-                  <li key={spec} className="spec-pill">
-                    {spec}
-                  </li>
-                ))}
-              </ul>
-            </article>
-          </section>
-        ))}
+      <main className="content">
+        <Hero cueOpacity={cueOpacity} />
+        <Resume />
+        <Works innerRef={worksRef} />
       </main>
     </>
   );
