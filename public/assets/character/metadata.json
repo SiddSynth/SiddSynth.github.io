@@ -1,0 +1,68 @@
+{
+  "width": 1792,
+  "height": 2400,
+  "aspect": 0.746667,
+  "alignment": {
+    "blinkToFrontOffsetPx": [
+      0,
+      0
+    ],
+    "blinkNoseRegionMeanDiff": 5.223,
+    "left60HeadMeanDiff": 40.417,
+    "left60UsedForMorph": false
+  },
+  "leftEye": {
+    "neutralUv": [
+      0.40067,
+      0.65625
+    ],
+    "irisHalfSizeUv": [
+      0.021763,
+      0.015833
+    ],
+    "maxGazeUv": [
+      0.029576,
+      0.007917
+    ],
+    "eyelidBoxUv": {
+      "uMin": 0.332589,
+      "uMax": 0.470982,
+      "vMin": 0.6225,
+      "vMax": 0.688333
+    },
+    "socketYBoundsUv": [
+      0.63125,
+      0.680833
+    ],
+    "closedLashYNorm": 0.1176
+  },
+  "rightEye": {
+    "neutralUv": [
+      0.612723,
+      0.665833
+    ],
+    "irisHalfSizeUv": [
+      0.020926,
+      0.015417
+    ],
+    "maxGazeUv": [
+      0.02567,
+      0.0075
+    ],
+    "eyelidBoxUv": {
+      "uMin": 0.545759,
+      "uMax": 0.678571,
+      "vMin": 0.6325,
+      "vMax": 0.698333
+    },
+    "socketYBoundsUv": [
+      0.642917,
+      0.690417
+    ],
+    "closedLashYNorm": 0.0877
+  },
+  "headPivotUv": [
+    0.497768,
+    0.439583
+  ]
+}
