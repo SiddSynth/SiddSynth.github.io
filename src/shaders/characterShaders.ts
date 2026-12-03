@@ -41,10 +41,10 @@ export const TORSO_FRAGMENT_SHADER = /* glsl */ `
     vec4 tex = texture2D(uAlbedoMap, sampleUv);
     if (tex.a < 0.01) discard;
 
-    // Soft studio bust vignette along lower & outer hoodie crop edges so zero rectangular boundary shows
-    float bottomFade = smoothstep(0.015, 0.14, vUv.y);
-    float lowerZone = smoothstep(0.25, 0.15, vUv.y);
-    float sideFade = smoothstep(0.49, 0.35, abs(vUv.x - 0.5));
+    // Seamless elliptical bust vignette so hoodie hem and shoulders dissolve naturally into the studio ground
+    float bottomFade = smoothstep(0.015, 0.19, vUv.y);
+    float lowerZone = smoothstep(0.28, 0.13, vUv.y);
+    float sideFade = smoothstep(0.495, 0.28, abs(vUv.x - 0.5));
     tex.a *= bottomFade * mix(1.0, sideFade, lowerZone);
     if (tex.a < 0.005) discard;
 

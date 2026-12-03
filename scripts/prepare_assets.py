@@ -196,13 +196,20 @@ def remove_checkerboard_matte(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         fg_main = fg_raw
 
     # Trimap for crisp anti-aliased hair, ear, and shoulder silhouette
-    def_fg = binary_erosion(fg_main, iterations=3)
+    def_fg = binary_erosion(fg_main, iterations=2)
     def_bg = binary_erosion(~fg_main, iterations=5)
+
+    # Pure interior seed excluding neutral pale matte pixels (preserves purple/cyan rim highlights + skin + hair)
+    lum_rgb = 0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+    chroma_rgb = np.max(rgb, axis=2) - np.min(rgb, axis=2)
+    clean_fg_mask = binary_erosion(fg_main, iterations=3) & ~((lum_rgb > 148.0) & (chroma_rgb < 22.0) & (yy < 1350.0))
+    if not np.any(clean_fg_mask):
+        clean_fg_mask = def_fg
 
     _, (bg_iy, bg_ix) = distance_transform_edt(~def_bg, return_indices=True)
     local_bg = rgb[bg_iy, bg_ix]
 
-    _, (fg_iy, fg_ix) = distance_transform_edt(~def_fg, return_indices=True)
+    _, (fg_iy, fg_ix) = distance_transform_edt(~clean_fg_mask, return_indices=True)
     local_fg = rgb[fg_iy, fg_ix]
 
     diff_fb = local_fg - local_bg
@@ -214,23 +221,30 @@ def remove_checkerboard_matte(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     dist_alpha = np.clip(dist_bg / (dist_fg + dist_bg + 1e-4), 0.0, 1.0)
 
     alpha = np.where(def_fg, 1.0, np.where(def_bg, 0.0, 0.62 * alpha_est + 0.38 * dist_alpha))
-    alpha = gaussian_filter(alpha, sigma=0.75)
-    alpha = np.clip((alpha - 0.05) / 0.90, 0.0, 1.0)
+    alpha = gaussian_filter(alpha, sigma=0.65)
+    alpha = np.clip((alpha - 0.07) / 0.88, 0.0, 1.0)
 
-    # Color decontamination: strip bright checkerboard white/grey bleed from fringe pixels
+    # Color decontamination using true nearby foreground color (`local_fg`):
+    # Replaces pale white/grey checkerboard contamination on hair/shoulder fringes
+    # while intentionally preserving purple & cyan colored rim light pixels.
     decontam = rgb.copy()
-    fringe = (alpha > 0.01) & (alpha < 0.98)
-    a_safe = np.clip(alpha[:, :, None], 0.22, 1.0)
-    unmixed = np.clip((rgb - (1.0 - alpha[:, :, None]) * local_bg) / a_safe, 0.0, 255.0)
-    weight = np.clip((0.98 - alpha) / 0.48, 0.0, 1.0)[:, :, None]
-    decontam[fringe] = (rgb * (1.0 - weight) + unmixed * weight)[fringe]
-    # Suppress residual white checkerboard speckling on wispy outer hair tips
-    tip_mask = (alpha > 0.01) & (alpha < 0.45) & (decontam.mean(axis=2) > 165.0)
-    decontam[tip_mask] *= 0.45
+    is_neutral_bright = (chroma_rgb < 26.0) & (lum_rgb > 125.0)
+    fringe_or_outside = alpha < 0.99
+    target_bleed = local_fg.copy()
+
+    # For outer alpha < 0.35 or contaminated neutral matte pixels inside fringe, snap toward clean local_fg
+    contam_mask = fringe_or_outside & ((alpha < 0.35) | is_neutral_bright)
+    blend_w = np.where(alpha < 0.35, 1.0, np.clip((0.99 - alpha) / 0.35, 0.55, 1.0))[:, :, None]
+    decontam[contam_mask] = (rgb * (1.0 - blend_w) + target_bleed * blend_w)[contam_mask]
 
     # Clean outer 4px frame borders above hoodie shoulders
     alpha[:2020, 0:4] = 0.0
     alpha[:2020, -4:] = 0.0
+
+    # Ensure ALL zero/near-zero alpha border pixels hold clean nearby foreground RGB (never white checkerboard)
+    # so WebGL bilinear filtering & mipmaps produce dark/rim-matched subpixel edges instead of white halos.
+    outer_bleed = alpha < 0.02
+    decontam[outer_bleed] = target_bleed[outer_bleed]
 
     return np.clip(decontam, 0.0, 255.0), alpha.astype(np.float32)
 

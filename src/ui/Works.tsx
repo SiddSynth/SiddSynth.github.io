@@ -28,21 +28,34 @@ function resolveAssetUrl(path?: string): string | undefined {
 
 function WorkLine({
   item,
+  isSelected,
+  onSelect,
   onOpen,
 }: {
   item: WorkListItem;
+  isSelected: boolean;
+  onSelect: (item: WorkListItem) => void;
   onOpen: (item: WorkListItem) => void;
 }) {
   const hasMeta = item.meta || (item.tags && item.tags.length);
   return (
-    <li className="wk-line">
-      <button type="button" className="wk-line-btn" onClick={() => onOpen(item)}>
-        <span className="wk-line-name">{item.name}</span>
+    <li className={`wk-line${isSelected ? ' is-selected' : ''}`}>
+      <button
+        type="button"
+        className="wk-line-btn"
+        onMouseEnter={() => onSelect(item)}
+        onFocus={() => onSelect(item)}
+        onClick={() => onOpen(item)}
+      >
+        <span className="wk-line-left">
+          <span className="wk-line-name">{item.name}</span>
+          {item.flagship && <span className="wk-flagship-pill">Flagship</span>}
+        </span>
         {hasMeta && (
           <span className="wk-line-meta">
             {item.meta && <span className="wk-line-num">{item.meta}</span>}
             {item.tags &&
-              item.tags.map((t, i) => (
+              item.tags.slice(0, 2).map((t, i) => (
                 <span key={i} className="wk-line-tag">
                   {t}
                 </span>
@@ -63,31 +76,108 @@ function SectionCard({
   data: WorksCatalog;
   onOpen: (item: WorkListItem) => void;
 }) {
-  const [coverError, setCoverError] = useState(false);
-  const cover = SECTION_COVERS[section.id];
+  const items = section.items ?? section.groups?.flatMap((g) => g.items) ?? [];
+  const [selectedSlug, setSelectedSlug] = useState<string>(items[0]?.slug ?? '');
+  const [failedCovers, setFailedCovers] = useState<Record<string, boolean>>({});
+
+  const selected = items.find((it) => it.slug === selectedSlug) ?? items[0];
+  const rawCover = selected?.cover ?? SECTION_COVERS[section.id];
+  const coverUrl = resolveAssetUrl(rawCover);
+  const showImage = Boolean(selected?.cover && coverUrl && !failedCovers[selected.slug]);
 
   return (
     <div className="wk-card">
       <div className="wk-card-head">
-        <span className="wk-card-no">{section.no}</span>
+        <div className="wk-card-head-row">
+          <span className="wk-card-no">{section.no}</span>
+          <span className="wk-card-count">{data.countLabel(items.length)}</span>
+        </div>
         <h3 className="wk-card-title">{section.title}</h3>
         <span className="wk-card-tagline">{section.tagline}</span>
       </div>
-      <div className="wk-card-cover">
-        {cover && !coverError ? (
-          <img
-            src={cover}
-            alt={`${section.title} preview`}
-            loading="lazy"
-            onError={() => setCoverError(true)}
-          />
-        ) : (
-          <div className="wk-card-cover-ph" aria-hidden="true">
-            <span className="wk-card-cover-no">{section.no}</span>
+
+      <div className="wk-card-grid">
+        {selected && (
+          <div className="wk-stage">
+            <button
+              type="button"
+              className="wk-stage-media"
+              onClick={() => onOpen(selected)}
+              aria-label={`${data.openLabel}: ${selected.name}`}
+            >
+              {showImage ? (
+                <img
+                  key={selected.slug}
+                  src={coverUrl}
+                  alt={`${selected.name} preview`}
+                  loading="lazy"
+                  onError={() =>
+                    setFailedCovers((prev) => ({ ...prev, [selected.slug]: true }))
+                  }
+                />
+              ) : (
+                <div className="wk-stage-plate" aria-hidden="true">
+                  <span className="wk-plate-kicker">{selected.meta || section.title}</span>
+                  <span className="wk-plate-title">{selected.name}</span>
+                  {selected.tags && selected.tags.length > 0 && (
+                    <span className="wk-plate-tags">{selected.tags.join('  ·  ')}</span>
+                  )}
+                </div>
+              )}
+              <span className="wk-stage-pill" aria-hidden="true">
+                {data.openLabel} →
+              </span>
+            </button>
+
+            <div className="wk-stage-info">
+              <div className="wk-stage-meta-row">
+                {selected.flagship && <span className="wk-flagship-pill">Flagship</span>}
+                {selected.meta && <span className="wk-stage-cat">{selected.meta}</span>}
+              </div>
+              <h4 className="wk-stage-name">{selected.name}</h4>
+              {selected.summary && <p className="wk-stage-summary">{selected.summary}</p>}
+
+              <div className="wk-stage-actions">
+                <button
+                  type="button"
+                  className="wk-stage-btn"
+                  onClick={() => onOpen(selected)}
+                >
+                  {data.openLabel} <span aria-hidden="true">→</span>
+                </button>
+                {selected.link && (
+                  <a
+                    className="wk-stage-link"
+                    href={selected.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {data.visitLabel} <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+                {selected.github && (
+                  <a
+                    className="wk-stage-link is-subtle"
+                    href={selected.github}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {data.githubLabel} <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
         )}
+
+        <SectionWorks
+          section={section}
+          data={data}
+          selectedSlug={selected?.slug ?? ''}
+          onSelect={(it) => setSelectedSlug(it.slug)}
+          onOpen={onOpen}
+        />
       </div>
-      <SectionWorks section={section} data={data} onOpen={onOpen} />
     </div>
   );
 }
@@ -95,18 +185,28 @@ function SectionCard({
 function SectionWorks({
   section,
   data,
+  selectedSlug,
+  onSelect,
   onOpen,
 }: {
   section: WorkSection;
   data: WorksCatalog;
+  selectedSlug: string;
+  onSelect: (item: WorkListItem) => void;
   onOpen: (item: WorkListItem) => void;
 }) {
   return (
     <div className="wk-card-body">
       {section.items && (
         <ul className="wk-list">
-          {section.items.map((it, i) => (
-            <WorkLine key={i} item={it} onOpen={onOpen} />
+          {section.items.map((it) => (
+            <WorkLine
+              key={it.slug}
+              item={it}
+              isSelected={it.slug === selectedSlug}
+              onSelect={onSelect}
+              onOpen={onOpen}
+            />
           ))}
         </ul>
       )}
@@ -116,8 +216,14 @@ function SectionWorks({
           <div key={gi} className="wk-sub">
             <div className="wk-sub-head">{g.heading}</div>
             <ul className="wk-list">
-              {g.items.map((it, i) => (
-                <WorkLine key={i} item={it} onOpen={onOpen} />
+              {g.items.map((it) => (
+                <WorkLine
+                  key={it.slug}
+                  item={it}
+                  isSelected={it.slug === selectedSlug}
+                  onSelect={onSelect}
+                  onOpen={onOpen}
+                />
               ))}
             </ul>
           </div>

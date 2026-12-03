@@ -19,6 +19,7 @@ interface JourneyEntry {
   period: string;
   place: string;
   role: string;
+  metrics?: { value: string; label: string }[];
   points: string[];
   tech?: string;
 }
@@ -92,6 +93,12 @@ const JOURNEY_ENTRIES: JourneyEntry[] = [
     period: 'July 2025 – August 2025',
     place: 'Excelerate',
     role: 'Data Analyst Intern',
+    metrics: [
+      { value: '500K+', label: 'Records analyzed' },
+      { value: '15+', label: 'Business KPIs tracked' },
+      { value: '~40%', label: 'Reporting time saved' },
+      { value: '12%', label: 'Email campaign uplift' },
+    ],
     points: [
       'Analyzed over 500,000 records using SQL and PostgreSQL.',
       'Developed dashboards tracking more than 15 business KPIs, contributing to reducing reporting time by approximately 40%.',
@@ -103,6 +110,12 @@ const JOURNEY_ENTRIES: JourneyEntry[] = [
     period: 'September 2025 – October 2025',
     place: 'EcoTech Services',
     role: 'Data Science Intern',
+    metrics: [
+      { value: '100K+', label: 'Records explored' },
+      { value: '15%', label: 'Reported model gain' },
+      { value: '~35%', label: 'Null & duplicate drop' },
+      { value: '3 teams', label: 'Analytics outputs shared' },
+    ],
     points: [
       'Conducted exploratory data analysis on datasets containing more than 100,000 records.',
       'Worked on regression modelling and model improvement, contributing to a reported 15% improvement in performance.',
@@ -320,6 +333,16 @@ export default function Resume() {
                 <motion.div className="tl-role" variants={itemV}>
                   {entry.role}
                 </motion.div>
+                {entry.metrics && (
+                  <motion.dl className="tl-metrics" variants={itemV}>
+                    {entry.metrics.map((m) => (
+                      <div key={m.label} className="tl-metric">
+                        <dt className="tl-metric-val">{m.value}</dt>
+                        <dd className="tl-metric-lbl">{m.label}</dd>
+                      </div>
+                    ))}
+                  </motion.dl>
+                )}
                 <motion.ul className="tl-points" variants={itemV}>
                   {entry.points.map((pt, i) => (
                     <li key={i}>{pt}</li>

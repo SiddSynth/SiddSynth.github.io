@@ -6,9 +6,9 @@
  * Integrated with Siddharth Sharma's ("The Curious Tinkerer") identity,
  * narrative, projects, and custom 2.5D avatar rig.
  */
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import * as THREE from 'three';
 import { CharacterRig } from './components/CharacterRig';
 import { FilmGrainPass, StudioBackdrop, StudioDust } from './components/FilmGrainPass';
@@ -26,10 +26,12 @@ const HERO_COPY = {
   kickerLine: 'Curiosity is the constant. Technology is the playground.',
 };
 
+const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
 function scrollToId(id: string, instant: boolean) {
   const target = document.getElementById(id);
   if (target) {
-    target.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' });
+    target.scrollIntoView({ behavior: instant ? 'auto' : 'smooth', block: 'start' });
   }
 }
 
@@ -43,22 +45,18 @@ function Hero({
   paused: boolean;
 }) {
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const blurEnd = Math.max(260, vh * 0.42);
-  const moveEnd = Math.max(420, vh * 0.65);
+  const blurEnd = Math.max(200, vh * 0.28);
+  const moveEnd = Math.max(320, vh * 0.48);
 
-  const blur = useTransform(scrollY, [40, blurEnd], ['blur(0px)', 'blur(16px)']);
-  const opacity = useTransform(scrollY, [40, blurEnd], [1, 0]);
-  const titleY = useTransform(scrollY, [0, moveEnd], [0, -96]);
-  const bodyY = useTransform(scrollY, [0, moveEnd], [0, -52]);
-  const titleSpacing = useTransform(scrollY, [0, moveEnd], ['-0.025em', '0.26em']);
+  const blur = useTransform(scrollY, [24, blurEnd], ['blur(0px)', 'blur(8px)']);
+  const opacity = useTransform(scrollY, [24, blurEnd], [1, 0]);
+  const titleY = useTransform(scrollY, [0, moveEnd], [0, -64]);
+  const bodyY = useTransform(scrollY, [0, moveEnd], [0, -34]);
+  const titleSpacing = useTransform(scrollY, [0, moveEnd], ['-0.025em', '0.16em']);
 
   return (
     <section className="hero" id="hero">
-      <div className="hero-bottom-scrim" aria-hidden="true" />
-      <motion.div
-        className="about"
-        style={paused ? undefined : { filter: blur, opacity }}
-      >
+      <motion.div className="about" style={paused ? undefined : { filter: blur, opacity }}>
         <div className="about-intro">
           <p className="hero-name">{HERO_COPY.identity}</p>
           <motion.h1
@@ -109,61 +107,131 @@ function Hero({
   );
 }
 
-function ContactSection() {
+const contactContainerV = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.08, delayChildren: 0.04 } },
+};
+
+const contactItemV = {
+  hidden: { opacity: 0, y: 18 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.65, ease: EASE } },
+};
+
+function ContactSection({
+  innerRef,
+  paused,
+}: {
+  innerRef: React.Ref<HTMLElement>;
+  paused: boolean;
+}) {
   return (
-    <section className="contact-section" id="contact" aria-label="Contact">
-      <div className="contact-inner">
-        <p className="section-micro">Good Ideas Usually Start With a Conversation.</p>
-        <h2 className="contact-title">Still Curious?</h2>
-        <p className="contact-copy">
-          I&apos;m always interested in interesting problems, unconventional ideas, creative
-          collaborations and conversations about what AI can become.
-        </p>
-        <p className="contact-copy">
+    <section className="contact-section" id="contact" ref={innerRef} aria-label="Contact">
+      <motion.div
+        className="contact-inner"
+        variants={paused ? undefined : contactContainerV}
+        initial={paused ? undefined : 'hidden'}
+        whileInView={paused ? undefined : 'show'}
+        viewport={{ once: true, margin: '-12% 0px' }}
+      >
+        <motion.p className="section-micro" variants={paused ? undefined : contactItemV}>
+          Good Ideas Usually Start With a Conversation.
+        </motion.p>
+        <motion.h2 className="contact-title" variants={paused ? undefined : contactItemV}>
+          Still Curious?
+        </motion.h2>
+        <motion.p className="contact-copy" variants={paused ? undefined : contactItemV}>
+          I&apos;m always up for unconventional ideas, interesting problems and creative
+          collaborations.
+        </motion.p>
+        <motion.p className="contact-copy" variants={paused ? undefined : contactItemV}>
           Whether you&apos;re building something ambitious, experimenting with new technology, or
           simply have an idea worth exploring, I&apos;d love to hear from you.{' '}
           <strong className="contact-strong">Let&apos;s make something interesting.</strong>
-        </p>
+        </motion.p>
+        <motion.p className="contact-closing" variants={paused ? undefined : contactItemV}>
+          Well, you&apos;ve made it this far. We should probably build something together.
+        </motion.p>
 
-        <div className="contact-meta">
+        <motion.div className="contact-meta" variants={paused ? undefined : contactItemV}>
           <span className="contact-location">Lucknow, India</span>
           <span>
             Open to AI engineering, AI experimentation, data science, creative technology, product
             development and relevant freelance collaborations.
           </span>
-        </div>
+        </motion.div>
 
-        <div className="contact-links">
-          <a className="cta-primary" href="mailto:siddharthsharma0633@gmail.com">
-            siddharthsharma0633@gmail.com
-          </a>
-          <a
-            className="cta-secondary"
-            href="https://github.com/SiddSynth"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            GitHub ↗
-          </a>
-          <a
-            className="cta-secondary"
-            href="https://www.linkedin.com/in/siddharth633/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            LinkedIn ↗
-          </a>
-          <a
-            className="cta-ghost"
-            href="https://sidd-synthh.vercel.app/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Infinite Horizon Portfolio ↗
-          </a>
-        </div>
+        <motion.div className="contact-actions" variants={paused ? undefined : contactItemV}>
+          <div className="contact-links contact-links-primary">
+            <a
+              className="cta-primary"
+              href={`${import.meta.env.BASE_URL}Siddharth_Sharma_AI_Developer_Resume.pdf`}
+              download="Siddharth_Sharma_AI_Developer_Resume.pdf"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Download Resume</span>
+            </a>
 
-        <footer className="site-footer">
+            <a
+              className="cta-whatsapp"
+              href="https://wa.me/918957359343?text=Hi%20Siddharth!%20I%20came%20across%20your%20portfolio%20and%20would%20love%20to%20connect."
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
+              <span>WhatsApp · +91 8957359343</span>
+            </a>
+          </div>
+
+          <div className="contact-links contact-links-secondary">
+            <a className="cta-secondary" href="mailto:siddharthsharma0633@gmail.com">
+              siddharthsharma0633@gmail.com
+            </a>
+            <a
+              className="cta-secondary"
+              href="https://github.com/SiddSynth"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub ↗
+            </a>
+            <a
+              className="cta-secondary"
+              href="https://www.linkedin.com/in/siddharth633/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              LinkedIn ↗
+            </a>
+          </div>
+        </motion.div>
+
+        <motion.footer className="site-footer" variants={paused ? undefined : contactItemV}>
           <p>Built with curiosity, stubbornness, and a suspicious number of browser tabs.</p>
           <p className="footer-attr">
             Siddharth Sharma (SiddSynth) · Scroll &amp; gallery architecture adapted from{' '}
@@ -176,9 +244,130 @@ function ContactSection() {
             </a>{' '}
             (MIT License).
           </p>
-        </footer>
-      </div>
+        </motion.footer>
+      </motion.div>
     </section>
+  );
+}
+
+function InteractionControls({
+  paused,
+  togglePaused,
+  triggerBlink,
+}: {
+  paused: boolean;
+  togglePaused: () => void;
+  triggerBlink: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const reducedMotionOS =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="hud-controls" ref={wrapRef}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={`hud-trigger${open ? ' is-open' : ''}`}
+        aria-expanded={open}
+        aria-controls={panelId}
+        aria-label="Interaction settings"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+          <circle cx="15" cy="17" r="2.2" fill="currentColor" stroke="none" />
+        </svg>
+        <span className="hud-trigger-label">Scene</span>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id={panelId}
+            className="hud-popover"
+            role="region"
+            aria-label="Character interaction controls"
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.18, ease: EASE }}
+          >
+            <div className="hud-popover-head">
+              <span className="hud-popover-title">Scene &amp; Motion</span>
+              <span className="hud-status-dot" data-active={!paused} aria-hidden="true" />
+            </div>
+
+            <div className="hud-popover-row">
+              <span className="hud-row-label">Avatar Motion</span>
+              <button
+                type="button"
+                className="hud-btn"
+                aria-pressed={paused}
+                onClick={togglePaused}
+              >
+                {paused ? 'Resume' : 'Pause'}
+              </button>
+            </div>
+
+            <div className="hud-popover-row">
+              <span className="hud-row-label">Manual Blink</span>
+              <button
+                type="button"
+                className="hud-btn"
+                onClick={triggerBlink}
+                disabled={paused}
+              >
+                Blink
+              </button>
+            </div>
+
+            <p className="hud-tip">
+              {reducedMotionOS
+                ? 'OS Reduced Motion detected.'
+                : 'Tip: click the dark canvas anytime to trigger a blink.'}
+            </p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -187,6 +376,7 @@ export function App() {
   const setPaused = useStore((s) => s.setPaused);
   const togglePaused = useStore((s) => s.togglePaused);
   const triggerBlink = useStore((s) => s.triggerBlink);
+  const activeFocusIndex = useStore((s) => s.activeFocusIndex);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -197,21 +387,32 @@ export function App() {
 
   const { scrollY } = useScroll();
   const worksRef = useRef<HTMLElement>(null);
+  const contactRef = useRef<HTMLElement>(null);
   const { scrollYProgress: worksProgress } = useScroll({
     target: worksRef,
+    offset: ['start end', 'start center'],
+  });
+  const { scrollYProgress: contactProgress } = useScroll({
+    target: contactRef,
     offset: ['start end', 'start center'],
   });
 
   const fogBg = useTransform(
     worksProgress,
     [0, 1],
-    ['rgba(9, 10, 14, 0)', 'rgba(9, 10, 14, 0.48)']
+    ['rgba(9, 10, 14, 0)', 'rgba(9, 10, 14, 0.46)']
   );
-  const scrimOpacity = useTransform(scrollY, [0, 520], [0, 0.52]);
-  const cueOpacity = useTransform(scrollY, [0, 160], [1, 0]);
+  const fogFadeOut = useTransform(contactProgress, [0, 0.72], [1, 0.08]);
+
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const railOpacity = useTransform(scrollY, [vh * 0.5, vh * 1.1], [0, 1]);
-  const heroChromeOpacity = useTransform(scrollY, [0, 280], [1, 0]);
+  const heroScrimOpacity = useTransform(scrollY, [16, Math.max(200, vh * 0.28)], [1, 0]);
+  const scrimOpacity = useTransform(scrollY, [0, Math.max(360, vh * 0.56)], [0, 0.56]);
+  const cueOpacity = useTransform(scrollY, [0, 140], [1, 0]);
+  const railOpacity = useTransform(scrollY, [vh * 0.42, vh * 0.92], [0, 1]);
+  const heroChromeOpacity = useTransform(scrollY, [0, 240], [1, 0]);
+
+  const isRightStage = activeFocusIndex === 2;
+  const inWorks = activeFocusIndex === 5;
 
   return (
     <>
@@ -239,9 +440,31 @@ export function App() {
         </Canvas>
       </div>
 
-      <motion.div className="scrim" style={{ opacity: scrimOpacity }} aria-hidden="true" />
-      <motion.div className="stage-fog" style={{ background: fogBg }} aria-hidden="true" />
-      <motion.div className="glass-rail" style={{ opacity: railOpacity }} aria-hidden="true" />
+      <motion.div
+        className="hero-bottom-scrim"
+        style={{ opacity: paused ? 1 : heroScrimOpacity }}
+        aria-hidden="true"
+      />
+      <motion.div
+        className={`scrim${isRightStage ? ' is-flipped' : ''}`}
+        style={{ opacity: scrimOpacity }}
+        aria-hidden="true"
+      />
+      <motion.div
+        className="stage-fog"
+        style={{ background: fogBg, opacity: fogFadeOut }}
+        aria-hidden="true"
+      />
+      <motion.div
+        className={`glass-rail${isRightStage ? ' is-flipped' : ''}${inWorks ? ' is-hidden' : ''}`}
+        style={{ opacity: railOpacity }}
+        aria-hidden="true"
+      />
+      <motion.div
+        className={`top-nav-guard${isRightStage ? ' is-flipped' : ''}`}
+        style={{ opacity: railOpacity }}
+        aria-hidden="true"
+      />
 
       <motion.div className="hero-chrome" style={{ opacity: heroChromeOpacity }} aria-hidden="true">
         <div className="hero-frame" />
@@ -301,31 +524,18 @@ export function App() {
           </a>
         </nav>
 
-        <div className="hud-controls" role="region" aria-label="Avatar controls">
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={triggerBlink}
-            disabled={paused}
-          >
-            Blink
-          </button>
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={togglePaused}
-            aria-label={paused ? 'Resume character animation' : 'Pause character animation'}
-          >
-            {paused ? 'Resume' : 'Pause'}
-          </button>
-        </div>
+        <InteractionControls
+          paused={paused}
+          togglePaused={togglePaused}
+          triggerBlink={triggerBlink}
+        />
       </header>
 
       <main className="content">
         <Hero scrollY={scrollY} cueOpacity={cueOpacity} paused={paused} />
         <Resume />
         <Works innerRef={worksRef} />
-        <ContactSection />
+        <ContactSection innerRef={contactRef} paused={paused} />
       </main>
     </>
   );

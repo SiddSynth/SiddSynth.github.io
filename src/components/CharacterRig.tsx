@@ -12,6 +12,7 @@ import {
 } from '../shaders/characterShaders';
 import {
   AvatarFocusPose,
+  CONTACT_POSE,
   FOCUS_POINTS,
   FOCUS_POSES,
   HERO_POSE,
@@ -80,6 +81,7 @@ export function CharacterRig() {
 
   const anchorEls = useRef<(HTMLElement | null)[] | null>(null);
   const galleryEl = useRef<HTMLElement | null>(null);
+  const contactEl = useRef<HTMLElement | null>(null);
   const lastReportedFocus = useRef(-99);
 
   const stageTarget = useRef<AvatarFocusPose>({ ...HERO_POSE });
@@ -351,6 +353,9 @@ export function CharacterRig() {
     if (!galleryEl.current || !galleryEl.current.isConnected) {
       galleryEl.current = document.querySelector<HTMLElement>('.wk-gallery');
     }
+    if (!contactEl.current || !contactEl.current.isConnected) {
+      contactEl.current = document.querySelector<HTMLElement>('.contact-section');
+    }
 
     let s = -1;
     const els = anchorEls.current;
@@ -374,25 +379,36 @@ export function CharacterRig() {
       }
     }
 
-    // Check Works entrance progress (`0` before .wk-gallery enters viewport -> `1` when sticky gallery reaches top)
+    // Check Works entrance & Contact closing scene progress
+    const ih = window.innerHeight || 800;
     let worksBlend = 0;
     if (galleryEl.current) {
-      const ih = window.innerHeight || 800;
       const rectTop = galleryEl.current.getBoundingClientRect().top;
       if (rectTop < ih) {
         worksBlend = THREE.MathUtils.clamp(1 - rectTop / ih, 0, 1);
       }
     }
 
+    let contactBlend = 0;
+    if (contactEl.current) {
+      const cTop = contactEl.current.getBoundingClientRect().top;
+      if (cTop < ih * 0.94) {
+        contactBlend = THREE.MathUtils.clamp((ih * 0.94 - cTop) / (ih * 0.72), 0, 1);
+      }
+    }
+
     // Report active discrete focus index for subtle UI highlight
-    const discreteIdx = worksBlend > 0.35 ? M : s < -0.5 ? -1 : Math.round(THREE.MathUtils.clamp(s, 0, M - 1));
+    const discreteIdx =
+      contactBlend > 0.35 ? M + 1 : worksBlend > 0.35 ? M : s < -0.5 ? -1 : Math.round(THREE.MathUtils.clamp(s, 0, M - 1));
     if (discreteIdx !== lastReportedFocus.current) {
       lastReportedFocus.current = discreteIdx;
       setActiveFocusIndex(discreteIdx);
     }
 
-    // Interpolate 2.5D avatar pose cleanly across Hero -> Resume Focus Points -> Works Entrance
-    if (worksBlend > 0.001) {
+    // Interpolate 2.5D avatar pose cleanly across Hero -> Story Focus Points -> Works Entrance -> Closing Portrait
+    if (contactBlend > 0.001) {
+      lerpPose(stageTarget.current, WORKS_POSE, CONTACT_POSE, THREE.MathUtils.smoothstep(contactBlend, 0, 1));
+    } else if (worksBlend > 0.001) {
       const lastPose = FOCUS_POSES[FOCUS_POINTS[M - 1]];
       lerpPose(stageTarget.current, lastPose, WORKS_POSE, THREE.MathUtils.smoothstep(worksBlend, 0, 0.85));
     } else if (s < 0) {
@@ -413,7 +429,7 @@ export function CharacterRig() {
 
     const eyeLerp = 1 - Math.exp(-13.5 * delta);
     const headLerp = 1 - Math.exp(-5.0 * delta);
-    const stageLerp = 1 - Math.exp(-7.5 * delta);
+    const stageLerp = 1 - Math.exp(-6.5 * delta);
 
     lerpPose(stageCurrent.current, stageCurrent.current, stageTarget.current, stageLerp);
     const sc = stageCurrent.current;
