@@ -2,7 +2,7 @@
  * Gallery structure adapted from sen-3d-resume (https://github.com/dayinji/sen-3d-resume)
  * Copyright (c) 2026 Sen Zheng (SEN) — MIT License.
  *
- * Temporary placeholder content only — all original author data removed.
+ * Populated with Siddharth Sharma's verified GitHub projects & Experiment Lab.
  */
 
 export interface WorkListItem {
@@ -10,12 +10,13 @@ export interface WorkListItem {
   meta?: string;
   tags?: string[];
   link?: string;
-  slug?: string;
+  github?: string;
+  slug: string;
 }
 
 export interface WorkGroup {
   heading: string;
-  items: string[];
+  items: WorkListItem[];
 }
 
 export interface WorkSection {
@@ -31,11 +32,13 @@ export interface WorkSection {
 
 export interface WorksCatalog {
   title: string;
+  subtitle: string;
   closeLabel: string;
   openLabel: string;
   hint: string;
   awardsLabel: string;
   visitLabel: string;
+  githubLabel: string;
   detailPlaceholder: string;
   phImageLabel: string;
   phButtonLabel: string;
@@ -44,101 +47,151 @@ export interface WorksCatalog {
 }
 
 export const WORKS: WorksCatalog = {
-  title: 'Works',
+  title: 'Things I Built Instead of Just Thinking About Them.',
+  subtitle: 'Featured Experiments & Engineering Projects',
   closeLabel: 'Back',
   openLabel: 'Open detail',
   hint: 'Keep scrolling',
-  awardsLabel: 'Notes',
-  visitLabel: 'External Link',
-  detailPlaceholder:
-    'Temporary placeholder detail view. Add a matching markdown file at src/content/works/<slug>.md to replace this fallback.',
-  phImageLabel: 'Placeholder Media Frame',
-  phButtonLabel: 'Project Link (Placeholder)',
+  awardsLabel: 'Highlights',
+  visitLabel: 'Live App',
+  githubLabel: 'GitHub',
+  detailPlaceholder: 'Project documentation coming soon.',
+  phImageLabel: 'Editorial Overview',
+  phButtonLabel: 'Repository Link',
   countLabel: (n) => `${n} items`,
   sections: [
     {
-      id: 'ai-systems',
+      id: 'ai-agents',
       no: '01',
-      title: 'AI Systems',
-      tagline: 'Temporary Placeholder Category',
+      title: 'AI Systems & Agents',
+      tagline: 'Reliability · Orchestration · Retrieval',
       items: [
         {
-          name: 'Placeholder Project Alpha (Markdown Demo)',
-          meta: 'Temporary Entry',
-          tags: ['Click to Preview Markdown'],
-          slug: 'placeholder-study',
+          name: 'AI Sentinel — Agent Validation Suite',
+          meta: 'AI Reliability',
+          tags: ['Gemini', 'FastAPI', 'Adversarial QA'],
+          link: 'https://ai-sentinal-iocs.vercel.app/',
+          github: 'https://github.com/SiddSynth/AI-Sentinal',
+          slug: 'ai-sentinel',
         },
         {
-          name: 'Placeholder Project Beta',
-          meta: 'Temporary Entry',
-          tags: ['Fallback Detail Demo'],
-          slug: 'placeholder-beta',
+          name: 'Podcast-OS — Creator Operating System',
+          meta: 'Agentic AI',
+          tags: ['Next.js', 'FastAPI', 'ChromaDB'],
+          github: 'https://github.com/SiddSynth/Podcast-OS',
+          slug: 'podcast-os',
         },
         {
-          name: 'Placeholder Project Gamma',
-          meta: 'Temporary Entry',
-          slug: 'placeholder-gamma',
+          name: 'Agentic RAG Financial Analyst',
+          meta: 'Hybrid RAG + Pandas',
+          tags: ['BM25 + RRF', 'SEC 10-K'],
+          github: 'https://github.com/SiddSynth/agentic-rag-financial-analyst',
+          slug: 'agentic-rag-financial-analyst',
         },
       ],
-      footer: 'Temporary architecture placeholders — replace with real project data later.',
+      footer: 'Focused on agent evaluation, hybrid retrieval, and grounded execution.',
     },
     {
-      id: 'interactive-web',
+      id: 'products-civic',
       no: '02',
-      title: 'Interactive Web',
-      tagline: 'Temporary Placeholder Category',
+      title: 'Products & Full-Stack',
+      tagline: 'Natural-Language BI · Civic UX · Operations',
       items: [
         {
-          name: '2.5D Character & Shader Prototype',
-          meta: 'Active Foundation',
-          tags: ['WebGL', 'GLSL', 'Three.js'],
-          slug: 'placeholder-study',
+          name: 'QueryMate AI — Natural Language BI',
+          meta: 'Olist · 104K Items',
+          tags: ['NL-to-SQL', 'RFM', 'Random Forest'],
+          link: 'https://querymate-ai-business-intelligence.vercel.app/',
+          github: 'https://github.com/SiddSynth/querymate-ai-business-intelligence',
+          slug: 'querymate-ai',
         },
         {
-          name: 'Placeholder Motion Study',
-          meta: 'Temporary Entry',
-          slug: 'placeholder-motion',
+          name: 'GovOne — Citizen Services Prototype',
+          meta: 'Civic UX Prototype',
+          tags: ['EN / HI / Hinglish', 'WCAG AA/AAA'],
+          link: 'https://gov-one-seven.vercel.app/',
+          github: 'https://github.com/SiddSynth/GovOne',
+          slug: 'govone',
+        },
+        {
+          name: 'EV Charger Operations Platform',
+          meta: 'Full-Stack Ops',
+          tags: ['Next.js', 'NestJS', 'PostgreSQL'],
+          link: 'https://ev-charger-operations-platform-gijy.vercel.app/',
+          github: 'https://github.com/SiddSynth/EV-Charger-Operations-Platform',
+          slug: 'ev-charger-ops',
         },
       ],
+      footer: 'End-to-end applications built across React, Next.js, NestJS, SQLite, and PostgreSQL.',
     },
     {
-      id: 'experiments',
+      id: 'data-vision',
       no: '03',
-      title: 'Lab Experiments',
-      tagline: 'Temporary Placeholder Category',
+      title: 'Analytics & Vision',
+      tagline: 'Forecasting · Power BI · Transfer Learning',
       items: [
         {
-          name: 'Placeholder Hardware / Software Note',
-          meta: 'Temporary Entry',
-          slug: 'placeholder-lab-1',
+          name: 'Superstore Analytics & Prophet Forecasting',
+          meta: '-$25.7K Texas Insight',
+          tags: ['Prophet', 'Power BI', 'OpenAI API'],
+          github: 'https://github.com/SiddSynth/Superstore-Analytics-Project',
+          slug: 'superstore-analytics',
         },
         {
-          name: 'Placeholder Creative Coding Sketch',
-          meta: 'Temporary Entry',
-          slug: 'placeholder-lab-2',
+          name: 'Smart Waste Classifier',
+          meta: 'MobileNetV2 · ~73% Val',
+          tags: ['TensorFlow', 'Keras', '6 Classes'],
+          github: 'https://github.com/SiddSynth/smart-waste-classifier',
+          slug: 'smart-waste-classifier',
         },
       ],
+      footer: 'Groundwork in exploratory analysis, regression modeling, forecasting, and deep learning.',
     },
     {
-      id: 'archive',
+      id: 'experiment-lab',
       no: '04',
-      title: 'Archive',
-      tagline: 'Temporary Placeholder Category',
-      groups: [
+      title: 'The Experiment Lab',
+      tagline: 'Smaller Builds · Early RAG · Creative Web',
+      items: [
         {
-          heading: 'Placeholder Group A',
-          items: ['Temporary Archive Item 01', 'Temporary Archive Item 02'],
+          name: 'Movie Recommendation System',
+          meta: 'NLP Similarity',
+          tags: ['Python', 'Scikit-learn'],
+          github: 'https://github.com/SiddSynth/movie-recommendation-system',
+          slug: 'movie-recommendation-system',
         },
         {
-          heading: 'Placeholder Group B',
-          items: ['Temporary Archive Item 03', 'Temporary Archive Item 04'],
+          name: 'Chat With Your Data',
+          meta: 'Early RAG',
+          tags: ['LangChain', 'ChromaDB', 'Streamlit'],
+          github: 'https://github.com/SiddSynth/RAG-Chatbot-Streamlit',
+          slug: 'chat-with-your-data',
+        },
+        {
+          name: 'Infinite Horizon',
+          meta: 'Earlier Portfolio',
+          tags: ['Scroll Storytelling'],
+          link: 'https://sidd-synthh.vercel.app/',
+          slug: 'infinite-horizon',
+        },
+        {
+          name: 'The Curious Tinkerer',
+          meta: 'This Website',
+          tags: ['2.5D GLSL', 'Three.js', 'GSAP'],
+          slug: 'the-curious-tinkerer',
         },
       ],
+      footer: 'Where small ideas turn into working prototypes—and occasional rabbit holes.',
     },
   ],
 };
 
-export const SECTION_COVERS: Record<string, string> = {};
+export const SECTION_COVERS: Record<string, string> = {
+  'ai-agents': `${import.meta.env.BASE_URL}works/ai-sentinel/banner.png`,
+  'products-civic': `${import.meta.env.BASE_URL}works/querymate-ai/banner.png`,
+  'data-vision': `${import.meta.env.BASE_URL}works/superstore-analytics/banner.png`,
+  'experiment-lab': `${import.meta.env.BASE_URL}works/chat-with-your-data/banner.png`,
+};
 
 export function sectionCount(section: WorkSection): number {
   if (section.items) return section.items.length;

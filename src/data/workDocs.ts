@@ -12,6 +12,7 @@ export interface WorkDoc {
   role?: string;
   tags?: string[];
   link?: string;
+  github?: string;
   body: string;
 }
 

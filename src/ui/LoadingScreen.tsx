@@ -1,9 +1,6 @@
 /**
  * Adapted from sen-3d-resume (https://github.com/dayinji/sen-3d-resume)
  * Copyright (c) 2026 Sen Zheng (SEN) — MIT License.
- *
- * Wired to our 2.5D character asset loader progress in Zustand store
- * (avoids competing drei useProgress polling on raw TextureLoader).
  */
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
@@ -24,8 +21,8 @@ export default function LoadingScreen() {
 
   useEffect(() => {
     if (!reached) return;
-    const t1 = setTimeout(() => setHiding(true), 260);
-    const t2 = setTimeout(() => setRemoved(true), 860);
+    const t1 = setTimeout(() => setHiding(true), 240);
+    const t2 = setTimeout(() => setRemoved(true), 840);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -40,17 +37,20 @@ export default function LoadingScreen() {
 
   return (
     <div className={`loading-screen${hiding ? ' is-hidden' : ''}`} aria-hidden="true">
-      <div className="loading-ring">
-        <svg viewBox="0 0 80 80">
-          <circle className="lr-track" cx="40" cy="40" r={R} />
-          <circle
-            className="lr-arc"
-            cx="40"
-            cy="40"
-            r={R}
-            style={{ strokeDasharray: C, strokeDashoffset: offset }}
-          />
-        </svg>
+      <div className="loading-inner">
+        <div className="loading-ring">
+          <svg viewBox="0 0 80 80">
+            <circle className="lr-track" cx="40" cy="40" r={R} />
+            <circle
+              className="lr-arc"
+              cx="40"
+              cy="40"
+              r={R}
+              style={{ strokeDasharray: C, strokeDashoffset: offset }}
+            />
+          </svg>
+        </div>
+        <p className="loading-caption">Gathering unnecessary amounts of curiosity...</p>
       </div>
     </div>
   );

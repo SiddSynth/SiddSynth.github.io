@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Sen Zheng (SEN) — MIT License.
  */
 import { useEffect, useRef, useState, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -17,6 +18,13 @@ import {
 import { getWorkDoc } from '../data/workDocs';
 
 const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+function resolveAssetUrl(path?: string): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  const clean = path.replace(/^\/+/, '');
+  return `${import.meta.env.BASE_URL}${clean}`;
+}
 
 function WorkLine({
   item,
@@ -67,7 +75,12 @@ function SectionCard({
       </div>
       <div className="wk-card-cover">
         {cover && !coverError ? (
-          <img src={cover} alt="" onError={() => setCoverError(true)} />
+          <img
+            src={cover}
+            alt={`${section.title} preview`}
+            loading="lazy"
+            onError={() => setCoverError(true)}
+          />
         ) : (
           <div className="wk-card-cover-ph" aria-hidden="true">
             <span className="wk-card-cover-no">{section.no}</span>
@@ -104,7 +117,7 @@ function SectionWorks({
             <div className="wk-sub-head">{g.heading}</div>
             <ul className="wk-list">
               {g.items.map((it, i) => (
-                <WorkLine key={i} item={{ name: it }} onOpen={onOpen} />
+                <WorkLine key={i} item={it} onOpen={onOpen} />
               ))}
             </ul>
           </div>
@@ -137,10 +150,11 @@ function WorkDetail({
   const [bannerError, setBannerError] = useState(false);
   const doc = getWorkDoc(item.slug);
   const title = (doc && doc.title) || item.name;
-  const banner = doc && doc.banner;
-  const link = doc ? doc.link || item.link : null;
-  const tags = doc ? doc.tags || item.tags : null;
-  const sub = doc ? [item.meta, doc.role].filter(Boolean).join('  ·  ') : '';
+  const banner = resolveAssetUrl(doc?.banner);
+  const liveLink = doc?.link || item.link;
+  const githubLink = doc?.github || item.github;
+  const tags = doc?.tags || item.tags;
+  const sub = [doc?.year, item.meta, doc?.role].filter(Boolean).join('  ·  ');
 
   return (
     <>
@@ -173,7 +187,7 @@ function WorkDetail({
 
         {banner && !bannerError ? (
           <div className="wk-detail-banner">
-            <img src={banner} alt={title} onError={() => setBannerError(true)} />
+            <img src={banner} alt={`${title} visual`} onError={() => setBannerError(true)} />
           </div>
         ) : (
           <div className="wk-detail-banner is-ph" aria-hidden="true">
@@ -198,31 +212,45 @@ function WorkDetail({
 
           {doc && doc.body ? (
             <div className="wk-md">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeRaw]}
+                components={{
+                  img: ({ src, alt }) => (
+                    <img src={resolveAssetUrl(src)} alt={alt || `${title} screenshot`} loading="lazy" />
+                  ),
+                }}
+              >
                 {doc.body}
               </ReactMarkdown>
             </div>
           ) : (
-            <>
-              <p className="wk-detail-desc">{data.detailPlaceholder}</p>
-              <div className="wk-detail-ph-img" aria-hidden="true">
-                <span className="wk-detail-ph-img-label">{data.phImageLabel}</span>
-              </div>
-              <span className="wk-detail-link is-ph" role="button" aria-disabled="true">
-                {data.phButtonLabel} <span aria-hidden="true">↗</span>
-              </span>
-            </>
+            <p className="wk-detail-desc">{data.detailPlaceholder}</p>
           )}
 
-          {link && (
-            <a
-              className="wk-detail-link"
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {data.visitLabel} <span aria-hidden="true">↗</span>
-            </a>
+          {(githubLink || liveLink) && (
+            <div className="wk-detail-actions">
+              {liveLink && (
+                <a
+                  className="wk-detail-link"
+                  href={liveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {data.visitLabel} <span aria-hidden="true">↗</span>
+                </a>
+              )}
+              {githubLink && (
+                <a
+                  className="wk-detail-link is-secondary"
+                  href={githubLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {data.githubLabel} <span aria-hidden="true">↗</span>
+                </a>
+              )}
+            </div>
           )}
         </article>
       </motion.div>
@@ -275,14 +303,17 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
   }, [active]);
 
   return (
-    <section className="works" id="works" ref={innerRef} aria-label="Works Gallery">
+    <section className="works" id="works" ref={innerRef} aria-label="Featured Projects">
       <div
         className="wk-gallery"
         ref={galleryRef}
         style={{ height: `calc(100vh + ${scrollRange}px)` }}
       >
         <div className="wk-gallery-sticky">
-          <span className="wk-gallery-title">{data.title}</span>
+          <div className="wk-gallery-header">
+            <span className="wk-gallery-eyebrow">{data.subtitle}</span>
+            <h2 className="wk-gallery-title">{data.title}</h2>
+          </div>
 
           <motion.div className="wk-track" ref={trackRef} style={{ x }}>
             {sections.map((s) => (
@@ -299,16 +330,20 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
         </div>
       </div>
 
-      <AnimatePresence>
-        {active && (
-          <WorkDetail
-            key={active.slug || active.name}
-            item={active}
-            data={data}
-            onClose={() => setActive(null)}
-          />
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {active && (
+              <WorkDetail
+                key={active.slug || active.name}
+                item={active}
+                data={data}
+                onClose={() => setActive(null)}
+              />
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </section>
   );
 }
