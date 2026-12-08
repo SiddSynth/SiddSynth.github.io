@@ -1133,7 +1133,8 @@ canvas {
 .wk-stage-media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
   transition: transform 420ms var(--ease-out);
 }
@@ -1520,14 +1521,18 @@ canvas {
 
 .wk-detail-banner {
   position: relative;
-  height: clamp(180px, 38vh, 420px);
-  background: #141720;
+  height: clamp(200px, 42vh, 460px);
+  padding: 14px;
+  background: #11141d;
+  border-bottom: 1px solid var(--line);
 }
 
 .wk-detail-banner img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 10px;
   display: block;
 }
 
@@ -1604,6 +1609,14 @@ canvas {
   margin: 1.8em 0 0.7em;
   font-family: 'Space Grotesk', system-ui, sans-serif;
   font-size: clamp(18px, 2.2vw, 24px);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wk-md h3 {
+  margin: 1.5em 0 0.6em;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: clamp(16px, 1.8vw, 20px);
   font-weight: 600;
   color: var(--ink);
 }

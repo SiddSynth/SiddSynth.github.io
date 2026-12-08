@@ -70,10 +70,12 @@ function WorkLine({
 function SectionCard({
   section,
   data,
+  isFirstSection,
   onOpen,
 }: {
   section: WorkSection;
   data: WorksCatalog;
+  isFirstSection?: boolean;
   onOpen: (item: WorkListItem) => void;
 }) {
   const items = section.items ?? section.groups?.flatMap((g) => g.items) ?? [];
@@ -84,6 +86,27 @@ function SectionCard({
   const rawCover = selected?.cover ?? SECTION_COVERS[section.id];
   const coverUrl = resolveAssetUrl(rawCover);
   const showImage = Boolean(selected?.cover && coverUrl && !failedCovers[selected.slug]);
+  const isInitialFeatured = Boolean(isFirstSection && selected?.slug === items[0]?.slug);
+
+  useEffect(() => {
+    const urls = items
+      .slice(1)
+      .map((it) => resolveAssetUrl(it.cover))
+      .filter((u): u is string => Boolean(u));
+    if (!urls.length) return;
+    const warm = () => {
+      for (const url of urls) {
+        const img = new Image();
+        img.src = url;
+      }
+    };
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(warm, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = globalThis.setTimeout(warm, 800);
+    return () => globalThis.clearTimeout(timer);
+  }, [section.id]);
 
   return (
     <div className="wk-card">
@@ -110,7 +133,9 @@ function SectionCard({
                   key={selected.slug}
                   src={coverUrl}
                   alt={`${selected.name} preview`}
-                  loading="lazy"
+                  loading={isInitialFeatured ? 'eager' : 'lazy'}
+                  fetchPriority={isInitialFeatured ? 'high' : 'auto'}
+                  decoding="async"
                   onError={() =>
                     setFailedCovers((prev) => ({ ...prev, [selected.slug]: true }))
                   }
@@ -422,8 +447,14 @@ export default function Works({ innerRef }: { innerRef: Ref<HTMLElement> }) {
           </div>
 
           <motion.div className="wk-track" ref={trackRef} style={{ x }}>
-            {sections.map((s) => (
-              <SectionCard key={s.id} section={s} data={data} onOpen={setActive} />
+            {sections.map((s, idx) => (
+              <SectionCard
+                key={s.id}
+                section={s}
+                data={data}
+                isFirstSection={idx === 0}
+                onOpen={setActive}
+              />
             ))}
           </motion.div>
 
